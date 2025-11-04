@@ -1,0 +1,604 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1" />
+<title>Deal or No Deal — Dates Edition (v2)</title>
+<style>
+  :root{
+    --bg:#fff3f6;
+    --card:#ffeef6;
+    --accent:#d6336c;
+    --gold:#d4af37;
+    --muted:#7a5a5a;
+    --case-size: calc(min(86vw, 720px) / 5);
+  }
+  *{box-sizing:border-box;font-family:Inter, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial;}
+  body{margin:0;background:linear-gradient(180deg,var(--bg),#fff);color:#2c1a2b;display:flex;flex-direction:column;min-height:100vh;align-items:center;padding:18px;overflow:hidden}
+  header{width:100%;max-width:920px;text-align:center;margin-bottom:10px;}
+  .title{
+    background:linear-gradient(90deg,var(--accent),#ff7aa2);
+    color:white;
+    padding:18px;border-radius:14px;box-shadow:0 8px 24px rgba(214,51,108,0.18);
+  }
+  .title h1{margin:0;font-size:20px;letter-spacing:0.6px}
+  .title p{margin:6px 0 0;font-size:13px;opacity:.95}
+  main{width:100%;max-width:920px;display:flex;gap:12px;flex-direction:column;align-items:stretch;}
+  .game-top{display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap;}
+  .info, .controls{background:linear-gradient(180deg,#fff,#fff8fb);padding:10px;border-radius:10px;box-shadow:0 6px 18px rgba(0,0,0,0.06);min-width:160px}
+  .info h3{margin:0;font-size:14px;color:var(--muted)}
+  .info p{margin:6px 0 0;font-weight:600;color:var(--accent)}
+  .controls button{display:inline-block;padding:8px 12px;border-radius:8px;border:2px solid var(--gold);background:linear-gradient(180deg,#fff,#fff7e6);font-weight:700;color:#2b1a1a}
+  .cases-wrap{background:linear-gradient(180deg,#fff8fb,#fff);padding:12px;border-radius:12px;box-shadow:0 12px 30px rgba(214,51,108,0.05);position:relative;z-index:2}
+  /* cases grid 15 */
+  .cases{display:grid;grid-template-columns:repeat(5,1fr);gap:10px;justify-items:center}
+  @media (max-width:520px){
+    .cases{grid-template-columns:repeat(3,1fr)}
+  }
+  .case{
+    width:100%;padding-top:100%;position:relative;border-radius:12px;background:linear-gradient(180deg,var(--card),#fff);box-shadow:0 8px 18px rgba(214,51,108,0.06);cursor:pointer;overflow:hidden;border:3px solid rgba(214,51,108,0.08);
+    display:flex;align-items:center;justify-content:center;
+    touch-action: manipulation;
+  }
+  .case[data-open="true"]{opacity:.35;cursor:default;transform:scale(.98);border-style:dashed}
+  .case-inner{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:8px}
+  .case .num{background:linear-gradient(90deg,var(--accent),#ff7aa2);color:white;padding:6px 10px;border-radius:999px;font-weight:800;box-shadow:0 6px 14px rgba(0,0,0,0.12)}
+  .prize{font-size:12px;text-align:center;margin-top:8px;padding:6px;color:var(--muted);display:none}
+  .modal{position:fixed;left:0;top:0;right:0;bottom:0;background:rgba(12,8,9,0.45);display:flex;align-items:center;justify-content:center;z-index:60;padding:20px}
+  .dialog{background:linear-gradient(180deg,#fff,#fff8fb);padding:18px;border-radius:14px;max-width:420px;width:100%;text-align:center;box-shadow:0 18px 48px rgba(0,0,0,0.2);border:3px solid rgba(212,175,55,0.12)}
+  .dialog h2{margin:0;font-size:18px;color:var(--accent)}
+  .dialog p{margin:12px 0 0;color:#3a2430}
+  .offer{font-weight:800;color:var(--gold);font-size:18px;margin-top:8px}
+  .dialog .actions{display:flex;gap:10px;justify-content:center;margin-top:16px}
+  .btn{padding:10px 14px;border-radius:10px;border:0;font-weight:800;cursor:pointer;touch-action:manipulation}
+  .btn-deal{background:linear-gradient(90deg,var(--gold),#f7df7d);color:#2b1600}
+  .btn-nodeal{background:linear-gradient(90deg,#fff,#fff7fb);border:2px solid var(--accent);color:var(--accent)}
+  .footer{margin-top:12px;text-align:center;color:var(--muted);font-size:13px}
+  .small{font-size:12px;color:#9a7a86;margin-top:6px}
+  .hidden{display:none}
+  .reveal{animation:pop .45s ease}
+  @keyframes pop{from{transform:scale(.9);opacity:0}to{transform:scale(1);opacity:1}}
+  .banker-note{font-weight:800;color:#5b2a3a}
+  .round-pill{background:linear-gradient(90deg,#fff,#fff6f6);padding:6px 8px;border-radius:999px;border:1px solid rgba(214,51,108,0.08);font-weight:700}
+  .result-list{display:flex;gap:10px;flex-wrap:wrap;justify-content:center;margin-top:12px}
+  .case-chip{padding:8px 12px;border-radius:999px;background:#fff;border:1px solid rgba(0,0,0,0.06);box-shadow:0 8px 18px rgba(214,51,108,0.04)}
+  /* chosen case highlight in UI */
+  .case.chosen{outline:4px solid rgba(212,175,55,0.18);box-shadow:0 18px 40px rgba(212,175,55,0.06)}
+  /* confetti canvas on top */
+  canvas#confettiCanvas{position:fixed;left:0;top:0;width:100%;height:100%;pointer-events:none;z-index:100}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="title">
+    <h1>Deal or No Deal — Dates Edition (v2)</h1>
+    <p>15 briefcases • Tap to open • Banker will offer</p>
+  </div>
+</header>
+
+<main>
+  <div class="game-top">
+    <div class="info">
+      <h3>Round</h3>
+      <p id="roundText">Choose your case</p>
+      <div class="small" id="openedCount">Opened: 0</div>
+    </div>
+    <div class="controls">
+      <div style="display:flex;gap:8px;align-items:center;justify-content:space-between">
+        <div class="round-pill" id="casesLeft">Cases left: 15</div>
+        <div><button id="restartBtn" class="btn" style="padding:8px 10px;border-radius:10px">Restart</button></div>
+      </div>
+      <div class="small" style="margin-top:8px">Tip: Tap a case to open it. First tap selects your own case.</div>
+    </div>
+  </div>
+
+  <section class="cases-wrap">
+    <div id="cases" class="cases"></div>
+  </section>
+
+  <div class="footer">
+    <div id="statusText">Pick one briefcase to keep as your case.</div>
+    <div class="small">Banker will call after certain rounds. Use Deal or No Deal to accept or keep playing.</div>
+  </div>
+</main>
+
+<!-- Banker modal -->
+<div id="bankerModal" class="modal hidden" aria-hidden="true">
+  <div class="dialog" role="dialog" aria-modal="true">
+    <h2>☎️ The Banker is calling...</h2>
+    <p class="banker-note" id="bankerMsg">...</p>
+    <div class="offer" id="bankerOffer"></div>
+    <div class="actions">
+      <button id="dealBtn" class="btn btn-deal">Deal</button>
+      <button id="noDealBtn" class="btn btn-nodeal">No Deal</button>
+    </div>
+  </div>
+</div>
+
+<!-- End modal -->
+<div id="endModal" class="modal hidden" aria-hidden="true">
+  <div class="dialog">
+    <h2 id="endTitle">Game Over</h2>
+    <p id="endText"></p>
+    <div class="result-list" id="resultList"></div>
+    <div style="margin-top:14px">
+      <button id="playAgainBtn" class="btn btn-deal">Play Again</button>
+    </div>
+  </div>
+</div>
+
+<!-- Confetti canvas -->
+<canvas id="confettiCanvas"></canvas>
+
+<!-- audio placeholder: if you drop a piano.mp3 in same folder it will loop -->
+<audio id="bgAudio" loop preload="auto">
+  <source src="piano.mp3" type="audio/mpeg">
+</audio>
+
+<script>
+/* Deal or No Deal - Dates Edition (v2)
+ - 15 briefcases with the user's list of date prizes
+ - chosen case stays closed until final reveal
+ - banker offers via simple popup (random remaining prize)
+ - confetti on final reveal
+ - placeholder audio 'piano.mp3' (loop) + WebAudio pad fallback
+ - uses SpeechSynthesis for banker voice
+*/
+
+// prizes (user provided)
+const PRIZES = [
+  'tusok tusok',
+  '7-11 date',
+  'home movie marathon with complete snacks',
+  'museum date',
+  'ukay ukay date',
+  'arcade date',
+  'random cafe with snacks',
+  'ice skating',
+  'fiesta carnival wiijump',
+  'cafe dinner',
+  'long ride',
+  'staycation',
+  'movie date with coffee',
+  'fancy dinner date, cinema, and coffee',
+  'home dinner date'
+];
+
+const totalCases = 15;
+let mapping = [];
+let opened = new Set();
+let chosenCase = null; // player's selected case number
+let gameOver = false;
+let openCount = 0;
+const bankerCallAt = [3,6,9,12,14];
+
+const casesWrap = document.getElementById('cases');
+const roundText = document.getElementById('roundText');
+const statusText = document.getElementById('statusText');
+const openedCountEl = document.getElementById('openedCount');
+const casesLeftEl = document.getElementById('casesLeft');
+const bankerModal = document.getElementById('bankerModal');
+const bankerMsg = document.getElementById('bankerMsg');
+const bankerOffer = document.getElementById('bankerOffer');
+const dealBtn = document.getElementById('dealBtn');
+const noDealBtn = document.getElementById('noDealBtn');
+const endModal = document.getElementById('endModal');
+const endTitle = document.getElementById('endTitle');
+const endText = document.getElementById('endText');
+const resultList = document.getElementById('resultList');
+const playAgainBtn = document.getElementById('playAgainBtn');
+const restartBtn = document.getElementById('restartBtn');
+const bgAudio = document.getElementById('bgAudio');
+
+const confettiCanvas = document.getElementById('confettiCanvas');
+const confettiCtx = confettiCanvas.getContext('2d');
+
+let audioCtx = null;
+let bgPadGain = null;
+let bgOscs = [];
+
+// Build grid of cases
+function buildCases(){
+  casesWrap.innerHTML = '';
+  for(let i=1;i<=totalCases;i++){
+    const el = document.createElement('div');
+    el.className = 'case';
+    el.dataset.index = i;
+    el.innerHTML = `
+      <div class="case-inner">
+        <div class="num">${i}</div>
+        <div class="prize">?</div>
+      </div>`;
+    el.addEventListener('click', () => onCaseClick(i, el));
+    casesWrap.appendChild(el);
+  }
+}
+
+// shuffle prizes (Fisher-Yates)
+function shufflePrizes(){
+  const arr = PRIZES.slice();
+  for(let i=arr.length-1;i>0;i--){
+    const j = Math.floor(Math.random()*(i+1));
+    [arr[i], arr[j]] = [arr[j], arr[i]];
+  }
+  mapping = arr; // index 0 => case 1
+}
+
+// update UI counters
+function updateCounters(){
+  openedCountEl.textContent = `Opened: ${openCount}`;
+  casesLeftEl.textContent = `Cases left: ${totalCases - opened.size}`;
+}
+
+// click handler
+function onCaseClick(n, el){
+  if(gameOver) return;
+  if(opened.has(n)) return;
+  if(chosenCase === null){
+    chosenCase = n;
+    el.classList.add('chosen');
+    el.classList.add('chosen-mark');
+    roundText.textContent = `You chose case ${n}. Open other cases.`;
+    statusText.textContent = 'Open other cases to reveal prizes. Your case stays closed until the end.';
+    // don't reveal prize for chosen case now (kept closed)
+    return;
+  }
+  if(n === chosenCase){
+    // you cannot open your chosen case until final reveal
+    statusText.textContent = "That's your chosen case — it stays closed until the final reveal.";
+    quickBeep(250, 0.06);
+    return;
+  }
+  // open the case
+  revealCase(n, el);
+}
+
+// reveal case except the chosen case
+function revealCase(n, el){
+  opened.add(n);
+  openCount++;
+  updateCounters();
+  el.dataset.open = 'true';
+  // show prize text
+  const prize = mapping[n-1];
+  const prizeEl = el.querySelector('.prize');
+  prizeEl.textContent = prize;
+  prizeEl.style.display = 'block';
+  el.classList.add('reveal');
+  quickBeep(220 + Math.random()*200, 0.07);
+  // banker call?
+  if(bankerCallAt.includes(opened.size) && !gameOver){
+    setTimeout(() => bankerCall(), 650);
+  }
+  // if only chosenCase left unopened -> final reveal
+  const remainingUnopened = [];
+  for(let i=1;i<=totalCases;i++){
+    if(!opened.has(i)) remainingUnopened.push(i);
+  }
+  if(remainingUnopened.length === 1 && !gameOver){
+    // final reveal soon
+    setTimeout(()=> finalReveal(), 800);
+  }
+}
+
+// banker simple popup: offer random remaining prize
+function bankerCall(){
+  const remaining = [];
+  for(let i=1;i<=totalCases;i++){
+    if(!opened.has(i) && i !== chosenCase){
+      remaining.push({n:i, prize:mapping[i-1]});
+    }
+  }
+  if(remaining.length === 0) return;
+  const pick = remaining[Math.floor(Math.random()*remaining.length)];
+  bankerMsg.textContent = "The banker has an offer for you.";
+  bankerOffer.textContent = `He offers: ${pick.prize}`;
+  showModal(bankerModal);
+  speak(`Hello. This is the banker. I offer you: ${pick.prize}. Deal or no deal?`);
+}
+
+// final reveal of chosen case (player kept going or game reached end)
+function finalReveal(){
+  // reveal all other unopened cases first (except chosenCase remains closed until explicit final)
+  for(let i=1;i<=totalCases;i++){
+    if(!opened.has(i) && i !== chosenCase){
+      const el = document.querySelector(`.case[data-index="${i}"]`);
+      if(el){
+        el.dataset.open = 'true';
+        el.querySelector('.prize').textContent = mapping[i-1];
+        el.querySelector('.prize').style.display = 'block';
+      }
+    }
+  }
+  // now open player's chosen case with confetti
+  setTimeout(()=> {
+    const chosenEl = document.querySelector(`.case[data-index="${chosenCase}"]`);
+    if(chosenEl){
+      chosenEl.dataset.open = 'true';
+      const p = chosenEl.querySelector('.prize');
+      p.textContent = mapping[chosenCase-1];
+      p.style.display = 'block';
+      // animate highlight
+      chosenEl.classList.add('reveal');
+      // confetti + message + end modal
+      startConfetti();
+      endTitle.textContent = 'Final Reveal';
+      endText.innerHTML = `Your case contained: <strong> ${mapping[chosenCase-1]} </strong>`;
+      setTimeout(()=> {
+        showEndModal();
+      }, 900);
+      gameOver = true;
+    } else {
+      // safety fallback
+      showEndModal();
+      gameOver = true;
+    }
+  }, 600);
+}
+
+// show/hide modal helpers
+function showModal(modal){ modal.classList.remove('hidden'); modal.setAttribute('aria-hidden','false'); }
+function hideModal(modal){ modal.classList.add('hidden'); modal.setAttribute('aria-hidden','true'); }
+
+// handle Deal button (accept banker offer)
+dealBtn.addEventListener('click', ()=>{
+  if(gameOver) return;
+  const offerText = bankerOffer.textContent.replace('He offers: ','');
+  hideModal(bankerModal);
+  // reveal chosen case and show that player accepted the deal
+  endTitle.textContent = 'You accepted the deal!';
+  endText.innerHTML = `You took the banker’s offer: <strong>${offerText}</strong><br><br>Let's reveal your chosen case to see what you would have had.`;
+  // reveal chosen case and remaining
+  revealChosenAfterDeal(offerText);
+});
+
+// No Deal handler
+noDealBtn.addEventListener('click', ()=>{
+  hideModal(bankerModal);
+  statusText.textContent = 'No Deal — keep opening cases.';
+  quickBeep(300, 0.05);
+});
+
+// reveal chosen case after accepting deal (show what you would have had)
+function revealChosenAfterDeal(offerText){
+  // reveal all remaining (including chosen) to show what happened
+  for(let i=1;i<=totalCases;i++){
+    const el = document.querySelector(`.case[data-index="${i}"]`);
+    if(el && !opened.has(i)){
+      el.dataset.open = 'true';
+      el.querySelector('.prize').textContent = mapping[i-1];
+      el.querySelector('.prize').style.display = 'block';
+    }
+  }
+  gameOver = true;
+  // confetti if offer was nice? we'll show confetti for flair
+  startConfetti();
+  setTimeout(()=> showEndModal(), 900);
+}
+
+// end modal population + show
+function showEndModal(){
+  resultList.innerHTML = '';
+  for(let i=1;i<=totalCases;i++){
+    const chip = document.createElement('div');
+    chip.className = 'case-chip';
+    if(i===chosenCase) chip.style.border = `2px solid ${'#d6336c'}`;
+    chip.innerHTML = `Case ${i}: <strong style="display:block;margin-top:6px">${mapping[i-1]}</strong>`;
+    resultList.appendChild(chip);
+  }
+  showModal(endModal);
+}
+
+// restart / play again
+playAgainBtn.addEventListener('click', ()=>{
+  hideModal(endModal);
+  startGame();
+});
+restartBtn.addEventListener('click', startGame);
+
+// Quick beep via WebAudio
+function ensureAudio(){
+  if(!audioCtx){
+    audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  }
+}
+function quickBeep(freq=440, dur=0.08){
+  ensureAudio();
+  try{
+    const o = audioCtx.createOscillator();
+    const g = audioCtx.createGain();
+    o.type='sine';
+    o.frequency.value = freq;
+    o.connect(g); g.connect(audioCtx.destination);
+    g.gain.setValueAtTime(0, audioCtx.currentTime);
+    g.gain.linearRampToValueAtTime(0.08, audioCtx.currentTime + 0.002);
+    o.start();
+    g.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime + dur);
+    setTimeout(()=>{ try{ o.stop(); }catch(e){} }, dur*1000 + 20);
+  }catch(e){}
+}
+
+// Soft piano pad fallback
+function startBackgroundPad(){
+  ensureAudio();
+  if(!audioCtx) return;
+  if(bgPadGain) return;
+  bgPadGain = audioCtx.createGain();
+  bgPadGain.gain.value = 0.02;
+  bgPadGain.connect(audioCtx.destination);
+  const makePad = (f)=>{
+    const o = audioCtx.createOscillator();
+    const g = audioCtx.createGain();
+    o.type = 'sine'; o.frequency.value = f;
+    o.connect(g); g.connect(bgPadGain);
+    g.gain.value = 0;
+    o.start();
+    const cycle = ()=>{
+      const t = audioCtx.currentTime;
+      g.gain.cancelScheduledValues(t);
+      g.gain.setValueAtTime(0.0, t);
+      g.gain.linearRampToValueAtTime(0.03 + Math.random()*0.02, t + 0.4);
+      g.gain.linearRampToValueAtTime(0.002, t + 6 + Math.random()*4);
+      setTimeout(cycle, (6000 + Math.random()*4000));
+    };
+    cycle();
+    return {o,g};
+  };
+  bgOscs.push(makePad(220));
+  bgOscs.push(makePad(330));
+}
+
+// Stop background pads
+function stopBackgroundPad(){
+  if(bgOscs.length){
+    bgOscs.forEach(x=>{ try{x.o.stop();}catch(e){} });
+    bgOscs = [];
+  }
+  if(bgPadGain){ try{ bgPadGain.disconnect(); }catch(e){}; bgPadGain=null; }
+}
+
+// Speech for banker
+function speak(text){
+  if(!('speechSynthesis' in window)) return;
+  const u = new SpeechSynthesisUtterance(text);
+  u.rate = 0.95;
+  u.pitch = 0.9;
+  window.speechSynthesis.cancel();
+  window.speechSynthesis.speak(u);
+}
+
+// Confetti implementation (simple)
+let confettiRunning = false;
+function resizeConfetti(){
+  confettiCanvas.width = window.innerWidth * devicePixelRatio;
+  confettiCanvas.height = window.innerHeight * devicePixelRatio;
+  confettiCtx.setTransform(devicePixelRatio,0,0,devicePixelRatio,0,0);
+}
+window.addEventListener('resize', resizeConfetti);
+resizeConfetti();
+
+function startConfetti(duration = 3000){
+  if(confettiRunning) return;
+  confettiRunning = true;
+  const pieces = [];
+  const PI = Math.PI;
+  for(let i=0;i<120;i++){
+    pieces.push({
+      x: Math.random()*window.innerWidth,
+      y: Math.random()*-window.innerHeight,
+      w: 6 + Math.random()*10,
+      h: 8 + Math.random()*12,
+      rot: Math.random()*360,
+      speedY: 2 + Math.random()*6,
+      speedX: -1 + Math.random()*2,
+      color: randomColor(),
+      rotSpeed: -5 + Math.random()*10
+    });
+  }
+  const start = performance.now();
+  function draw(now){
+    const t = now - start;
+    confettiCtx.clearRect(0,0,window.innerWidth,window.innerHeight);
+    pieces.forEach(p=>{
+      p.x += p.speedX;
+      p.y += p.speedY;
+      p.rot += p.rotSpeed;
+      confettiCtx.save();
+      confettiCtx.translate(p.x, p.y);
+      confettiCtx.rotate(p.rot * PI/180);
+      confettiCtx.fillStyle = p.color;
+      confettiCtx.fillRect(-p.w/2, -p.h/2, p.w, p.h);
+      confettiCtx.restore();
+    });
+    if(t < duration){
+      requestAnimationFrame(draw);
+    } else {
+      confettiCtx.clearRect(0,0,window.innerWidth,window.innerHeight);
+      confettiRunning = false;
+    }
+  }
+  requestAnimationFrame(draw);
+}
+function randomColor(){
+  const palette = ['#d6336c','#ff8ab3','#ffd166','#ffb3a7','#f6c1ff','#ffd9e1'];
+  return palette[Math.floor(Math.random()*palette.length)];
+}
+
+// start/stop background audio: prefer file if present, otherwise start WebAudio pad
+let userInteracted = false;
+function userGestureStart(){
+  if(userInteracted) return;
+  userInteracted = true;
+  ensureAudio();
+  // resume audio context if suspended
+  try{ if(audioCtx && audioCtx.state==='suspended') audioCtx.resume(); }catch(e){}
+  // try to play file audio if present
+  if(bgAudio && bgAudio.readyState > 0){
+    bgAudio.play().catch(()=> startBackgroundPad());
+  } else {
+    // attempt to load and play if file exists (browsers may not expose failure), else fallback
+    const p = bgAudio.play();
+    if(p && typeof p.then === 'function'){
+      p.catch(()=> startBackgroundPad());
+    } else {
+      startBackgroundPad();
+    }
+  }
+  speak('Welcome to Deal or No Deal Dates Edition. Please choose your case.');
+}
+document.addEventListener('pointerdown', userGestureStart, {once:true});
+
+// Periodic check for finishing (in case)
+function checkGameFinished(){
+  if(gameOver) return;
+  // if every other case open except chosenCase -> reveal
+  let unopened = 0;
+  for(let i=1;i<=totalCases;i++){
+    if(!opened.has(i)) unopened++;
+  }
+  if(unopened === 1 && chosenCase !== null){
+    // finalReveal will be triggered by revealCase logic; guard here
+  }
+}
+setInterval(checkGameFinished, 800);
+
+// initialize
+function startGame(){
+  // reset
+  stopBackgroundPad();
+  // stop audio element then it'll be restarted on gesture
+  try{ bgAudio.pause(); bgAudio.currentTime = 0; }catch(e){}
+  gameOver = false;
+  chosenCase = null;
+  opened = new Set();
+  openCount = 0;
+  mapping = [];
+  roundText.textContent = 'Choose your case';
+  statusText.textContent = 'Tap a case to choose it as your personal case.';
+  hideModal(bankerModal);
+  hideModal(endModal);
+  buildCases();
+  shufflePrizes();
+  updateCounters();
+  // reset confetti canvas
+  resizeConfetti();
+}
+startGame();
+
+// helper: reveal chosen if player accepted deal earlier (already handled)
+function revealIfAllOpened(){
+  // if all cases opened (rare), reveal chosen
+  let remaining = 0;
+  for(let i=1;i<=totalCases;i++){
+    if(!opened.has(i)) remaining++;
+  }
+  if(!gameOver && remaining === 0 && chosenCase !== null){
+    finalReveal();
+  }
+}
+setInterval(revealIfAllOpened, 900);
+
+</script>
+</body>
+</html>
